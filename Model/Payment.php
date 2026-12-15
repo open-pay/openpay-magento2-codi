@@ -13,7 +13,7 @@ use Magento\Store\Model\ScopeInterface;
 use Magento\Customer\Model\Customer;
 use Magento\Customer\Model\Session as CustomerSession;
 
-use Openpay\Data\Client as Openpay;
+use Openpay\Data\Openpay;
 
 /**
  * Class Payment
@@ -36,6 +36,7 @@ class Payment extends \Magento\Payment\Model\Method\AbstractMethod
     protected $_isOffline = true;
     protected $scope_config;
     protected $openpay = false;
+    protected $remoteAddress;
     protected $is_sandbox;
     protected $merchant_id = null;
     protected $sk = null;
@@ -89,6 +90,7 @@ class Payment extends \Magento\Payment\Model\Method\AbstractMethod
             Customer $customerModel,
             CustomerSession $customerSession,            
             \Openpay\Codi\Model\OpenpayCustomerFactory $openpayCustomerFactory,
+        \Magento\Framework\HTTP\PhpEnvironment\RemoteAddress $remoteAddress,
         array $data = []
     ) {
         parent::__construct(
@@ -108,6 +110,7 @@ class Payment extends \Magento\Payment\Model\Method\AbstractMethod
         $this->customerSession = $customerSession;
         $this->openpayCustomerFactory = $openpayCustomerFactory;
         $this->assetRepository = $assetRepository;
+        $this->remoteAddress = $remoteAddress;
 
         $this->_file = $file;
         $this->_directoryList = $directoryList;
@@ -458,7 +461,7 @@ class Payment extends \Magento\Payment\Model\Method\AbstractMethod
             )
         );
 
-        $openpay = Openpay::getInstance($this->merchant_id, $this->sk);
+        $openpay = Openpay::getInstance($this->merchant_id, $this->sk, 'MX', $this->getClientIp());
         Openpay::setSandboxMode($this->is_sandbox);
 
         $userAgent = "Openpay-MTO2MX/v2";
@@ -500,8 +503,19 @@ class Payment extends \Magento\Payment\Model\Method\AbstractMethod
         }
     }
 
+    /**
+     * Customer IP sent to Openpay (SDK 3.x). Uses Magento's RemoteAddress, which
+     * honours the trusted proxy configuration; falls back to localhost on CLI.
+     *
+     * @return string
+     */
+    private function getClientIp() {
+        $ip = $this->remoteAddress->getRemoteAddress();
+        return $ip ? (string) $ip : '127.0.0.1';
+    }
+
     public function getOpenpayInstance() {
-        $openpay = Openpay::getInstance($this->merchant_id, $this->sk);
+        $openpay = Openpay::getInstance($this->merchant_id, $this->sk, 'MX', $this->getClientIp());
         Openpay::setSandboxMode($this->is_sandbox);
         
         $userAgent = "Openpay-MTO2MX/v2";
